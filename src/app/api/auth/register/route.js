@@ -1,6 +1,8 @@
 import bcrypt from 'bcryptjs';
-import jsonDb from '../../../../utils/jsonDb.js';
+import database from '../../../../utils/db.js';
 import { createAuthCookie, setResponseCookie } from '../../../../utils/auth';
+
+export const runtime = 'nodejs';
 
 export async function POST(request) {
   try {
@@ -15,7 +17,7 @@ export async function POST(request) {
     }
 
     // Check if user already exists
-    const existingUser = await jsonDb.findUserByUsernameOrEmail(username, email);
+    const existingUser = await database.findUserByUsernameOrEmail(username, email);
 
     if (existingUser) {
       if (existingUser.username === username) {
@@ -31,7 +33,7 @@ export async function POST(request) {
     const hashedPassword = await bcrypt.hash(password, saltRounds);
 
     // Create user
-    const newUser = await jsonDb.createUser({
+    const newUser = await database.createUser({
       username,
       email,
       password_hash: hashedPassword

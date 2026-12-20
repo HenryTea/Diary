@@ -1,26 +1,13 @@
-// JSON Database Adapter
-// This file serves as a compatibility layer for any remaining MySQL imports
-// All database operations now use the JSON database in jsonDb.js
-
 import jsonDb from './jsonDb.js';
+import { createMysqlDb } from './mysqlDb.js';
 
-// Compatibility function for health checks
-export function getPoolHealth() {
-  try {
-    return {
-      status: 'healthy',
-      databaseType: 'JSON File Database',
-      jsonDbConfigured: !!jsonDb,
-      timestamp: new Date().toISOString()
-    };
-  } catch (error) {
-    return {
-      status: 'error',
-      error: error.message,
-      timestamp: new Date().toISOString()
-    };
-  }
+const useTidb = process.env.VERCEL === '1';
+
+if (useTidb && !process.env.DATABASE_URL) {
+  throw new Error('DATABASE_URL is required when running on Vercel.');
 }
 
-// Export jsonDb as default for any remaining imports
-export default jsonDb;
+export const databaseType = useTidb ? 'TiDB (MySQL-compatible)' : 'JSON File Database';
+const database = useTidb ? createMysqlDb(process.env.DATABASE_URL) : jsonDb;
+
+export default database;

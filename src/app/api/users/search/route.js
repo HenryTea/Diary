@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { verifyToken } from '../../../../utils/auth';
-import fs from 'fs';
-import path from 'path';
+import database from '../../../../utils/db.js';
+
+export const runtime = 'nodejs';
 
 // Simple in-memory cache and rate limiting
 const cache = new Map();
@@ -51,41 +52,7 @@ export async function GET(request) {
       return NextResponse.json(cached.data);
     }
 
-    // Read the database directly
-    const dbPath = path.join(process.cwd(), 'db', 'data.json');
-    
-    if (!fs.existsSync(dbPath)) {
-      return NextResponse.json([]);
-    }
-
-    const data = fs.readFileSync(dbPath, 'utf8');
-    const db = JSON.parse(data);
-    
-    console.log('Searching for query:', query);
-    console.log('Total users in database:', db.users?.length || 0);
-    
-    // Search for users by username (case-insensitive)
-    const searchTerm = query.toLowerCase().trim();
-    const matchingUsers = (db.users || [])
-      .filter(user => {
-        if (!user.username) return false;
-        
-        const username = user.username.toLowerCase();
-        const isMatch = username.includes(searchTerm);
-        const isNotCurrentUser = user.id !== userId;
-        
-        console.log(`Checking user: ${user.username}, match: ${isMatch}, notCurrentUser: ${isNotCurrentUser}`);
-        
-        return isMatch && isNotCurrentUser;
-      })
-      .map(user => ({
-        id: user.id,
-        username: user.username,
-        display_name: user.display_name || user.username
-      }))
-      .slice(0, 10); // Limit to 10 results
-
-    console.log('Found matching users:', matchingUsers);
+    const matchingUsers = await database.searchUsers(query, userId, 10);
 
     // Cache the results
     cache.set(cacheKey, {

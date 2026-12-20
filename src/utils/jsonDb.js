@@ -88,6 +88,39 @@ class JsonDatabase {
     return db.users.find(user => user.username === username || user.email === email) || null;
   }
 
+  async resetUserPassword(email, username, passwordHash) {
+    const db = readDb();
+    const user = db.users.find(candidate =>
+      candidate.email?.toLowerCase() === email.toLowerCase() &&
+      candidate.username?.toLowerCase() === username.toLowerCase()
+    );
+    if (!user) return null;
+
+    user.password_hash = passwordHash;
+    user.updated_at = new Date().toISOString();
+    if (!writeDb(db)) {
+      throw new Error('Could not save the updated password.');
+    }
+    return { id: user.id, username: user.username, email: user.email };
+  }
+
+  async searchUsers(query, excludedUserId, limit = 10) {
+    const db = readDb();
+    const searchTerm = query.toLowerCase().trim();
+    const safeLimit = Math.max(1, Math.min(10, Math.trunc(Number(limit) || 10)));
+    return db.users
+      .filter(user =>
+        user.username?.toLowerCase().includes(searchTerm) &&
+        String(user.id) !== String(excludedUserId)
+      )
+      .slice(0, safeLimit)
+      .map(user => ({
+        id: user.id,
+        username: user.username,
+        display_name: user.display_name || user.username
+      }));
+  }
+
   // Entries operations
   async findEntriesByUserId(userId) {
     const db = readDb();

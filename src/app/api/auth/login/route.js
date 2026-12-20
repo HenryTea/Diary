@@ -1,6 +1,8 @@
 import bcrypt from 'bcryptjs';
-import jsonDb from '../../../../utils/jsonDb.js';
+import database from '../../../../utils/db.js';
 import { createAuthCookie, setResponseCookie } from '../../../../utils/auth';
+
+export const runtime = 'nodejs';
 
 export async function POST(request) {
   try {
@@ -11,7 +13,7 @@ export async function POST(request) {
     }
 
     // Get user from database
-    const user = await jsonDb.findUserByUsername(username);
+    const user = await database.findUserByUsername(username);
 
     if (!user) {
       return Response.json({ error: 'Invalid username or password' }, { status: 401 });

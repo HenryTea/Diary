@@ -35,3 +35,4 @@ next-env.d.ts
 
 # Data files that might contain sensitive information
 /data/
+/db/data.json

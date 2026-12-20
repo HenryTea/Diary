@@ -1,5 +1,7 @@
-import jsonDb from '../../../utils/jsonDb.js';
+import database from '../../../utils/db.js';
 import { verifyToken } from '../../../utils/auth';
+
+export const runtime = 'nodejs';
 
 // Helper function to get user ID from request
 async function getUserFromRequest(request) {
@@ -18,7 +20,7 @@ export async function GET(request) {
     }
     
     // Get comments for the entry
-    const comments = await jsonDb.findCommentsByEntryId(entryId);
+    const comments = await database.findCommentsByEntryId(entryId);
     
     // Sort by creation date (oldest first for comments)
     comments.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
@@ -29,7 +31,7 @@ export async function GET(request) {
     // Enhance comments with user information
     const enhancedComments = await Promise.all(
       limitedComments.map(async (comment) => {
-        const user = await jsonDb.findUserById(comment.user_id);
+        const user = await database.findUserById(comment.user_id);
         return {
           id: comment.id,
           comment_text: comment.content || comment.comment_text,
@@ -84,12 +86,12 @@ export async function POST(request) {
     };
     
     console.log('Creating comment...');
-    const newComment = await jsonDb.createComment(commentData);
+    const newComment = await database.createComment(commentData);
     
     console.log('Comment created with ID:', newComment.id);
 
     // Get user info for response
-    const user = await jsonDb.findUserById(userId);
+    const user = await database.findUserById(userId);
     
     const responseComment = {
       id: newComment.id,

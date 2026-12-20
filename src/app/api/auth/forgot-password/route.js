@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
-import fs from 'fs';
-import path from 'path';
 import bcrypt from 'bcryptjs';
+import database from '../../../../utils/db.js';
+
+export const runtime = 'nodejs';
 
 export async function POST(request) {
   try {
@@ -23,43 +24,15 @@ export async function POST(request) {
       );
     }
 
-    // Read the database
-    const dbPath = path.join(process.cwd(), 'db', 'data.json');
+    // Hash the new password
+    const newPasswordHash = await bcrypt.hash(newPassword, 10);
     
-    if (!fs.existsSync(dbPath)) {
-      return NextResponse.json(
-        { error: 'Database not found' },
-        { status: 500 }
-      );
-    }
-
-    const data = fs.readFileSync(dbPath, 'utf8');
-    const db = JSON.parse(data);
-
-    // Find user by email and username
-    const user = db.users.find(u => 
-      u.email.toLowerCase() === email.toLowerCase() && 
-      u.username.toLowerCase() === username.toLowerCase()
-    );
-
+    const user = await database.resetUserPassword(email, username, newPasswordHash);
     if (!user) {
       return NextResponse.json(
         { error: 'No user found with this email and username combination' },
         { status: 404 }
       );
-    }
-
-    // Hash the new password
-    const newPasswordHash = await bcrypt.hash(newPassword, 10);
-    
-    // Update user's password in database
-    const userIndex = db.users.findIndex(u => u.id === user.id);
-    if (userIndex !== -1) {
-      db.users[userIndex].password_hash = newPasswordHash;
-      db.users[userIndex].updated_at = new Date().toISOString();
-      
-      // Write back to database
-      fs.writeFileSync(dbPath, JSON.stringify(db, null, 2));
     }
 
     // Return success response

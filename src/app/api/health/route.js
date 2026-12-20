@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import jsonDb from '../../../utils/jsonDb.js';
+import database, { databaseType } from '../../../utils/db.js';
 
 export const runtime = 'nodejs';
 
@@ -7,19 +7,20 @@ export async function GET() {
   const startTime = Date.now();
   
   try {
-    // Test JSON database health
+    // Test the active database
     const dbStart = Date.now();
-    const healthCheck = await jsonDb.healthCheck();
+    const healthCheck = await database.healthCheck();
     const dbTime = Date.now() - dbStart;
     
     const totalTime = Date.now() - startTime;
+    const healthy = healthCheck.status === 'healthy';
     
     return NextResponse.json({
-      status: 'healthy',
+      status: healthy ? 'healthy' : 'unhealthy',
       database: {
-        healthy: healthCheck.status === 'healthy',
+        healthy,
         responseTime: `${dbTime}ms`,
-        type: 'JSON File Database',
+        type: databaseType,
         tables: healthCheck.tables
       },
       vercel: {
@@ -28,10 +29,10 @@ export async function GET() {
       },
       environment: {
         nodeEnv: process.env.NODE_ENV,
-        databaseType: 'JSON'
+        databaseType
       },
       timestamp: new Date().toISOString()
-    });
+    }, { status: healthy ? 200 : 503 });
     
   } catch (error) {
     const totalTime = Date.now() - startTime;

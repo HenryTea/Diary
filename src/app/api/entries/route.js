@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import jsonDb from '../../../utils/jsonDb.js';
+import database from '../../../utils/db.js';
 import { verifyToken } from '../../../utils/auth';
 
 export const runtime = 'nodejs';
@@ -44,11 +44,11 @@ export async function GET(request) {
     
     if (specificId) {
       // Fetch specific entry
-      const entry = await jsonDb.findEntryById(specificId);
+      const entry = await database.findEntryById(specificId);
       entries = entry && entry.user_id === user.userId ? [entry] : [];
     } else {
       // Get all user entries, then paginate
-      const allEntries = await jsonDb.findEntriesByUserId(user.userId);
+      const allEntries = await database.findEntriesByUserId(user.userId);
       allEntries.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
       entries = allEntries.slice(offset, offset + limit);
     }
@@ -78,10 +78,7 @@ export async function GET(request) {
       }
     });
     
-    // Aggressive caching for Railway-Vercel optimization
-    response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
-    response.headers.set('CDN-Cache-Control', 'public, s-maxage=60');
-    response.headers.set('Vercel-CDN-Cache-Control', 'public, s-maxage=60');
+    response.headers.set('Cache-Control', 'private, no-store');
     
     return response;
   } catch (error) {
@@ -113,7 +110,7 @@ export async function POST(request) {
       is_public: false
     };
     
-    const entry = await jsonDb.createEntry(entryData);
+    const entry = await database.createEntry(entryData);
     
     return NextResponse.json({ 
       success: true, 
@@ -144,7 +141,7 @@ export async function PUT(request) {
     console.log('PUT request body:', { id, text: text?.length, is_shared, userId: user.userId });
     
     // First verify the entry belongs to the user
-    const existingEntry = await jsonDb.findEntryById(id);
+    const existingEntry = await database.findEntryById(id);
     if (!existingEntry || existingEntry.user_id !== user.userId) {
       return NextResponse.json({ error: 'Entry not found or access denied' }, { status: 404 });
     }
@@ -163,7 +160,7 @@ export async function PUT(request) {
       return NextResponse.json({ error: 'No update data provided' }, { status: 400 });
     }
     
-    await jsonDb.updateEntry(id, updateData);
+    await database.updateEntry(id, updateData);
     
     const totalTime = Date.now() - startTime;
     console.log(`PUT completed successfully in ${totalTime}ms`);
@@ -194,13 +191,13 @@ export async function DELETE(request) {
     const { id } = body;
     
     // First verify the entry belongs to the user
-    const existingEntry = await jsonDb.findEntryById(id);
+    const existingEntry = await database.findEntryById(id);
     if (!existingEntry || existingEntry.user_id !== user.userId) {
       return NextResponse.json({ error: 'Entry not found or access denied' }, { status: 404 });
     }
     
     // Delete the entry
-    const success = await jsonDb.deleteEntry(id);
+    const success = await database.deleteEntry(id);
     if (!success) {
       return NextResponse.json({ error: 'Failed to delete entry' }, { status: 500 });
     }

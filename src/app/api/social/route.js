@@ -1,5 +1,7 @@
-import jsonDb from '../../../utils/jsonDb.js';
+import database from '../../../utils/db.js';
 import { verifyToken } from '../../../utils/auth';
+
+export const runtime = 'nodejs';
 
 export async function GET(request) {
   try {
@@ -17,7 +19,7 @@ export async function GET(request) {
     }
     
     // Get all public/shared entries
-    const publicEntries = await jsonDb.getPublicEntries();
+    const publicEntries = await database.getPublicEntries();
     
     // Sort by creation date (newest first)
     publicEntries.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
@@ -28,14 +30,14 @@ export async function GET(request) {
     // Enhance each entry with user info, likes count, comments count, and user's like status
     const enhancedEntries = await Promise.all(
       paginatedEntries.map(async (entry) => {
-        const user = await jsonDb.findUserById(entry.user_id);
-        const likesCount = await jsonDb.countLikes(entry.id);
-        const comments = await jsonDb.findCommentsByEntryId(entry.id);
+        const user = await database.findUserById(entry.user_id);
+        const likesCount = await database.countLikes(entry.id);
+        const comments = await database.findCommentsByEntryId(entry.id);
         
         // Check if current user has liked this entry
         let userLiked = false;
         if (currentUser && currentUser.userId) {
-          const existingLike = await jsonDb.findLike(currentUser.userId, entry.id);
+          const existingLike = await database.findLike(currentUser.userId, entry.id);
           userLiked = !!existingLike;
         }
         
@@ -63,9 +65,7 @@ export async function GET(request) {
       }
     });
     
-    // Add caching headers for better performance
-    response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
-    response.headers.set('CDN-Cache-Control', 'public, s-maxage=60');
+    response.headers.set('Cache-Control', 'private, no-store');
     
     return response;
   } catch (error) {
@@ -91,18 +91,18 @@ export async function POST(request) {
     
     if (action === 'toggle_like') {
       // Check if user already liked this entry
-      const existingLike = await jsonDb.findLike(userId, entryId);
+      const existingLike = await database.findLike(userId, entryId);
       
       if (existingLike) {
         // Unlike
-        await jsonDb.deleteLike(userId, entryId);
+        await database.deleteLike(userId, entryId);
       } else {
         // Like
-        await jsonDb.createLike(userId, entryId);
+        await database.createLike(userId, entryId);
       }
       
       // Get updated like count
-      const likesCount = await jsonDb.countLikes(entryId);
+      const likesCount = await database.countLikes(entryId);
       
       return Response.json({ 
         success: true, 

@@ -2,12 +2,12 @@ const nextConfig = {
   typescript: {
     ignoreBuildErrors: true,
   },
-  // Vercel optimizations for Railway-to-Vercel communication
+  // Vercel optimizations
   experimental: {
     // Optimize for cold starts
     optimizeServerReact: true,
   },
-  // Add compression and caching headers + Security headers
+  // Add security headers
   async headers() {
     const isDev = process.env.NODE_ENV === 'development';
     
@@ -67,7 +67,7 @@ const nextConfig = {
         headers: [
           {
             key: 'Cache-Control',
-            value: 'public, s-maxage=60, stale-while-revalidate=300',
+            value: 'private, no-store',
           },
           {
             key: 'Access-Control-Max-Age',
