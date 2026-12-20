@@ -967,7 +967,7 @@ export default function Page() {
             </div>
           ) : mentionQuery.length >= 2 ? (
             <div className="px-3 py-2 text-sm text-gray-500 dark:text-gray-400">
-              No users found for "{mentionQuery}"
+              No users found for &quot;{mentionQuery}&quot;
             </div>
           ) : (
             <div className="px-3 py-2 text-sm text-gray-500 dark:text-gray-400">
