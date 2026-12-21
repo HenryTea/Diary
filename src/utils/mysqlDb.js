@@ -30,7 +30,7 @@ function mapComment(comment) {
   };
 }
 
-export function createMysqlDb(databaseUrl) {
+export function createMysqlDb(databaseUrl, { cloudflare = false } = {}) {
   if (!databaseUrl) {
     throw new Error('DATABASE_URL is required to connect to TiDB.');
   }
@@ -47,23 +47,41 @@ export function createMysqlDb(databaseUrl) {
     throw new Error('DATABASE_URL must include a host, username, password, and database.');
   }
 
-  const pool = mysql.createPool({
+  const connectionOptions = {
     host: url.hostname,
     port: Number(url.port || 4000),
     user: decodeURIComponent(url.username),
     password: decodeURIComponent(url.password),
     database,
+    charset: 'utf8mb4'
+  };
+  const pool = cloudflare ? null : mysql.createPool({
+    ...connectionOptions,
     ssl: { rejectUnauthorized: true },
     waitForConnections: true,
     connectionLimit: 5,
     queueLimit: 10,
-    connectTimeout: 10000,
-    charset: 'utf8mb4'
+    connectTimeout: 10000
   });
+
+  async function execute(query, values = []) {
+    if (pool) return pool.execute(query, values);
+
+    const connection = await mysql.createConnection({
+      ...connectionOptions,
+      disableEval: true
+    });
+
+    try {
+      return await connection.execute(query, values);
+    } finally {
+      await connection.end();
+    }
+  }
 
   return {
     async findUserByUsername(username) {
-      const [rows] = await pool.execute(
+      const [rows] = await execute(
         'SELECT * FROM users WHERE username = ? LIMIT 1',
         [username]
       );
@@ -71,7 +89,7 @@ export function createMysqlDb(databaseUrl) {
     },
 
     async findUserByEmail(email) {
-      const [rows] = await pool.execute(
+      const [rows] = await execute(
         'SELECT * FROM users WHERE email = ? LIMIT 1',
         [email]
       );
@@ -79,7 +97,7 @@ export function createMysqlDb(databaseUrl) {
     },
 
     async findUserById(id) {
-      const [rows] = await pool.execute(
+      const [rows] = await execute(
         'SELECT * FROM users WHERE id = ? LIMIT 1',
         [id]
       );
@@ -87,7 +105,7 @@ export function createMysqlDb(databaseUrl) {
     },
 
     async createUser(userData) {
-      const [result] = await pool.execute(
+      const [result] = await execute(
         'INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?)',
         [userData.username, userData.email, userData.password_hash]
       );
@@ -95,7 +113,7 @@ export function createMysqlDb(databaseUrl) {
     },
 
     async findUserByUsernameOrEmail(username, email) {
-      const [rows] = await pool.execute(
+      const [rows] = await execute(
         'SELECT * FROM users WHERE username = ? OR email = ? LIMIT 1',
         [username, email]
       );
@@ -103,7 +121,7 @@ export function createMysqlDb(databaseUrl) {
     },
 
     async resetUserPassword(email, username, passwordHash) {
-      const [rows] = await pool.execute(
+      const [rows] = await execute(
         `SELECT id, username, email
          FROM users
          WHERE LOWER(email) = LOWER(?) AND LOWER(username) = LOWER(?)
@@ -113,7 +131,7 @@ export function createMysqlDb(databaseUrl) {
       const user = rows[0];
       if (!user) return null;
 
-      await pool.execute(
+      await execute(
         'UPDATE users SET password_hash = ? WHERE id = ?',
         [passwordHash, user.id]
       );
@@ -123,7 +141,7 @@ export function createMysqlDb(databaseUrl) {
     async searchUsers(query, excludedUserId, limit = 10) {
       const searchTerm = `%${query.toLowerCase().trim()}%`;
       const safeLimit = Math.max(1, Math.min(10, Math.trunc(Number(limit) || 10)));
-      const [rows] = await pool.execute(
+      const [rows] = await execute(
         `SELECT id, username
          FROM users
          WHERE LOWER(username) LIKE ? AND id <> ?
@@ -138,7 +156,7 @@ export function createMysqlDb(databaseUrl) {
     },
 
     async findEntriesByUserId(userId) {
-      const [rows] = await pool.execute(
+      const [rows] = await execute(
         `SELECT ${ENTRY_COLUMNS}
          FROM entries
          WHERE user_id = ?`,
@@ -148,7 +166,7 @@ export function createMysqlDb(databaseUrl) {
     },
 
     async findEntryById(id) {
-      const [rows] = await pool.execute(
+      const [rows] = await execute(
         `SELECT ${ENTRY_COLUMNS}
          FROM entries
          WHERE id = ?
@@ -160,7 +178,7 @@ export function createMysqlDb(databaseUrl) {
 
     async createEntry(entryData) {
       const isShared = Boolean(entryData.is_shared ?? entryData.is_public ?? false);
-      const [result] = await pool.execute(
+      const [result] = await execute(
         `INSERT INTO entries (user_id, content, is_rich_text, is_shared)
          VALUES (?, ?, ?, ?)`,
         [
@@ -197,7 +215,7 @@ export function createMysqlDb(databaseUrl) {
       if (assignments.length === 0) return this.findEntryById(id);
 
       values.push(id);
-      await pool.execute(
+      await execute(
         `UPDATE entries SET ${assignments.join(', ')} WHERE id = ?`,
         values
       );
@@ -205,7 +223,7 @@ export function createMysqlDb(databaseUrl) {
     },
 
     async deleteEntry(id) {
-      const [result] = await pool.execute(
+      const [result] = await execute(
         'DELETE FROM entries WHERE id = ?',
         [id]
       );
@@ -213,7 +231,7 @@ export function createMysqlDb(databaseUrl) {
     },
 
     async getPublicEntries() {
-      const [rows] = await pool.execute(
+      const [rows] = await execute(
         `SELECT ${ENTRY_COLUMNS}
          FROM entries
          WHERE is_shared = TRUE`
@@ -222,7 +240,7 @@ export function createMysqlDb(databaseUrl) {
     },
 
     async findLike(userId, entryId) {
-      const [rows] = await pool.execute(
+      const [rows] = await execute(
         'SELECT * FROM likes WHERE user_id = ? AND entry_id = ? LIMIT 1',
         [userId, entryId]
       );
@@ -230,11 +248,11 @@ export function createMysqlDb(databaseUrl) {
     },
 
     async createLike(userId, entryId) {
-      const [result] = await pool.execute(
+      const [result] = await execute(
         'INSERT INTO likes (user_id, entry_id) VALUES (?, ?)',
         [userId, entryId]
       );
-      const [rows] = await pool.execute(
+      const [rows] = await execute(
         'SELECT * FROM likes WHERE id = ? LIMIT 1',
         [result.insertId]
       );
@@ -242,7 +260,7 @@ export function createMysqlDb(databaseUrl) {
     },
 
     async deleteLike(userId, entryId) {
-      const [result] = await pool.execute(
+      const [result] = await execute(
         'DELETE FROM likes WHERE user_id = ? AND entry_id = ?',
         [userId, entryId]
       );
@@ -250,7 +268,7 @@ export function createMysqlDb(databaseUrl) {
     },
 
     async countLikes(entryId) {
-      const [rows] = await pool.execute(
+      const [rows] = await execute(
         'SELECT COUNT(*) AS count FROM likes WHERE entry_id = ?',
         [entryId]
       );
@@ -258,7 +276,7 @@ export function createMysqlDb(databaseUrl) {
     },
 
     async findCommentsByEntryId(entryId) {
-      const [rows] = await pool.execute(
+      const [rows] = await execute(
         `SELECT id, user_id, entry_id, comment_text, created_at
          FROM comments
          WHERE entry_id = ?
@@ -270,11 +288,11 @@ export function createMysqlDb(databaseUrl) {
 
     async createComment(commentData) {
       const commentText = commentData.content ?? commentData.comment_text;
-      const [result] = await pool.execute(
+      const [result] = await execute(
         'INSERT INTO comments (user_id, entry_id, comment_text) VALUES (?, ?, ?)',
         [commentData.user_id, commentData.entry_id, commentText]
       );
-      const [rows] = await pool.execute(
+      const [rows] = await execute(
         `SELECT id, user_id, entry_id, comment_text, created_at
          FROM comments
          WHERE id = ?
@@ -288,11 +306,11 @@ export function createMysqlDb(databaseUrl) {
       const commentText = updateData.content ?? updateData.comment_text;
       if (commentText === undefined) return null;
 
-      await pool.execute(
+      await execute(
         'UPDATE comments SET comment_text = ? WHERE id = ?',
         [commentText, id]
       );
-      const [rows] = await pool.execute(
+      const [rows] = await execute(
         `SELECT id, user_id, entry_id, comment_text, created_at
          FROM comments
          WHERE id = ?
@@ -303,7 +321,7 @@ export function createMysqlDb(databaseUrl) {
     },
 
     async deleteComment(id) {
-      const [result] = await pool.execute(
+      const [result] = await execute(
         'DELETE FROM comments WHERE id = ?',
         [id]
       );
@@ -311,7 +329,7 @@ export function createMysqlDb(databaseUrl) {
     },
 
     async healthCheck() {
-      const [rows] = await pool.execute(`
+      const [rows] = await execute(`
         SELECT
           (SELECT COUNT(*) FROM users) AS users,
           (SELECT COUNT(*) FROM entries) AS entries,

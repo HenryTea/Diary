@@ -215,22 +215,16 @@ const customFont = {
 - **Recent Fonts**: Recently used fonts are tracked and persisted
 
 ### Database Configuration
-Currently uses **JSON file storage** for maximum simplicity and portability:
-- **File**: `db/data.json`
-- **No external database required**
-- **Zero configuration setup**
-- **Perfect for development and small deployments**
+- Local development uses JSON file storage at `db/data.json`.
+- Vercel uses TiDB through the `DATABASE_URL` environment variable.
+- Cloudflare preview uses a separate TiDB preview database through a Hyperdrive binding named `HYPERDRIVE`; set the Worker variable `DIARY_DATABASE=hyperdrive`.
 
-The JSON database stores:
-- Users (authentication)
-- Diary entries
-- Social features (likes, comments)
-- All data in a single file
+Do not connect a preview deployment to production data. Apply `db/schema.sql` to the preview database before testing registration or login. Keep credentials in the hosting provider's secret settings, never in the repository.
 
-Can be easily migrated to:
-- PostgreSQL
-- MongoDB
-- Any other database by implementing the same interface
+### Cloudflare Workers Preview
+Install dependencies with `npm ci`, then run `npm run cf:preview` to build and preview the app in the Workers runtime. Deploy with `npm run cf:deploy`.
+
+Configure Cloudflare Workers Builds to use `npm run cf:deploy` as the deploy command rather than running `wrangler preview`. The Worker needs a Hyperdrive binding named `HYPERDRIVE` pointing at the preview database and the variable `DIARY_DATABASE=hyperdrive`. Keep Vercel's `DATABASE_URL` separate from Cloudflare's Hyperdrive configuration.
 
 ## 🛠️ Development
 
